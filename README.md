@@ -1,5 +1,7 @@
 # JEE Sprint
 
+[![test](https://github.com/saifcs50-cs50/jee-sprint/actions/workflows/test.yml/badge.svg)](https://github.com/saifcs50-cs50/jee-sprint/actions/workflows/test.yml)
+
 JEE Sprint is the 12-week planner and tracker I built for my own JEE Main 2027 preparation. It is one web page
 with a Mac wrapper and an Android (Capacitor) wrapper, and the laptop and phone sync over your home Wi-Fi with no
 account and no cloud service.
