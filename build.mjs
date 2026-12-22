@@ -5,6 +5,7 @@
 // `node build.mjs --friend` builds the shareable variant instead (no personal notes, no sync key):
 //   dist/friend/mac-web/   bundled into the self-contained Mac app
 //   dist/friend/android/   Capacitor webDir for the friend APK (pairs by code)
+// `node build.mjs --demo` builds dist/demo/index.html: sample data, frozen date, nothing saved.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -17,6 +18,7 @@ const MODULES = ["src/plan-data.mjs", "src/core.mjs", "src/day-plan.mjs", "src/r
 // Page scripts, concatenated in this order into one scope; boot() runs after all of them are defined.
 const SCRIPTS = ["src/app.js", "src/days-off.js", "src/fold.js", "src/catch-up-ui.js", "src/tests-ui.js"];
 const FRIEND = process.argv.includes("--friend");
+const DEMO = process.argv.includes("--demo");
 
 // Optional extra notes for the personal build, handed to the page as JEE_ENV.extra:
 //   weekNotes: { <week number>: "text appended to that week's note" }
@@ -31,7 +33,8 @@ function pageFor(variant) {
 
 // Inline the ES modules as plain script: drop import lines and `export` keywords.
 function bundleScript(env) {
-  const mods = MODULES.map(f => read(f).replace(/^import .*;$/gm, "").replace(/^export /gm, ""));
+  const files = env.platform === "demo" ? [...MODULES, "src/demo.mjs"] : MODULES;
+  const mods = files.map(f => read(f).replace(/^import .*;$/gm, "").replace(/^export /gm, ""));
   return "(function(){\n\"use strict\";\nconst JEE_ENV = " + JSON.stringify(env) + ";\n" + mods.join("\n") + "\n" + SCRIPTS.map(read).join("\n") + "\nboot();\n})();";
 }
 
@@ -80,7 +83,10 @@ function macHosts(port) {
   return hosts;
 }
 
-if (FRIEND) {
+if (DEMO) {
+  writeTarget("demo", "index.html", appDocument({ platform: "demo", variant: "friend", token: "", hosts: [] }), true);
+  console.log("Built dist/demo");
+} else if (FRIEND) {
   writeTarget("friend/mac-web", "index.html", appDocument({ platform: "mac", variant: "friend", token: "__SYNC_TOKEN__", hosts: [] }), true);
   writeTarget("friend/android", "index.html", appDocument({ platform: "android", variant: "friend", token: "", hosts: [] }), true);
   fs.writeFileSync(path.join(ROOT, "dist/friend/core.js"), read("src/core.mjs").replace(/^export /gm, ""));

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyState, normalizeState, mergeStates, setChapter, addMock, deleteMock, chapterState, liveMocks, newMockId } from "../src/core.mjs";
+import { emptyState, normalizeState, mergeStates, setChapter, addMock, deleteMock, chapterState, liveMocks, newMockId, isFreshState } from "../src/core.mjs";
 
 const MOCK = { date: "2026-11-15", paper: "24 Jan 2025 S1", p: 40, c: 60, m: 30, leaks: { silly: 3, concept: 5 }, createdAt: "2026-11-15T13:00:00Z" };
 
@@ -204,4 +204,11 @@ test("impossible test results are rejected", () => {
     { leaks: { silly: 10, time: 20 } }     // more leaks than questions
   ];
   for (const change of bad) assert.throws(() => addMock(emptyState(), "x", Object.assign({}, PART, change), 1), JSON.stringify(change));
+});
+
+test("state is fresh until a chapter, test or day off is recorded", () => {
+  assert.equal(isFreshState(emptyState()), true);
+  assert.equal(isFreshState(setChapter(emptyState(), "p-curr", 1, 100)), false);
+  assert.equal(isFreshState(addMock(emptyState(), "m1", MOCK, 100)), false);
+  assert.equal(isFreshState(setDayOff(emptyState(), "2026-11-18", true, 100)), false);
 });

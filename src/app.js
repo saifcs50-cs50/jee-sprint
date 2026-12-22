@@ -3,12 +3,14 @@
 //   platform "mac":      served by the Mac sync server; same-origin sync.
 //   platform "android":  bundled in the APK; syncs to the Mac over Wi-Fi via native HTTP.
 //   platform "artifact": the claude.ai copy; read-only, no sync.
+//   platform "demo":     sample data on a frozen date; kept in memory only, no sync.
 
 const PLATFORM = JEE_ENV.platform;
 const VARIANT = JEE_ENV.variant || "personal"; // "friend" builds pair by code and carry no personal notes
 const EXTRA = JEE_ENV.extra || {}; // personal-build-only notes, injected by build.mjs
 const IS_ANDROID = PLATFORM === "android";
 const CAN_EDIT = PLATFORM !== "artifact";
+const IS_DEMO = PLATFORM === "demo";
 const LS = { calendar: "jee-sprint-calendar", state: "jee-sprint-state-v2", device: "jee-sprint-device", host: "jee-sprint-host", token: "jee-sprint-pair-code", remind: "jee-sprint-reminders", lastSync: "jee-sprint-last-sync" };
 const SYNC_DEBOUNCE_MS = 800;
 const SYNC_EVERY_MS = IS_ANDROID ? 120000 : 60000;
@@ -16,8 +18,10 @@ const REMINDER_DAYS = 14;
 const LEAKS = [["silly", "Silly"], ["memory", "Memory"], ["concept", "Concept"], ["time", "Time"], ["unattempted", "Unattempted"]];
 
 /* local storage */
-function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+// The demo never reads or writes this browser's storage, so it can't touch saved progress.
+const demoStore = IS_DEMO ? new Map() : null;
+function lsGet(k) { if (demoStore) return demoStore.has(k) ? demoStore.get(k) : null; try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { if (demoStore) { demoStore.set(k, v); return true; } try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
 let state = emptyState();
 // The class schedule the Mac read from Google Calendar: {checkedAt, days: {date: [{from, to, title}]}} or null.
@@ -125,6 +129,7 @@ function renderPace() {
   const left = days(t, SYLLABUS_END);
   let verdict, cls;
   if (r.done + r.skipped.length >= total) { verdict = "Syllabus complete"; cls = "ok"; }
+  else if (isFreshState(state)) { verdict = "Tick chapters as you finish them"; cls = "wait"; }
   else if (t < PLAN_START || r.due === 0) { verdict = "Pace check starts Mon 5 Oct"; cls = "wait"; }
   else if (r.behind > 0) { verdict = "Behind by " + r.behind; cls = "behind"; }
   else { verdict = r.ahead > 0 ? "Ahead by " + r.ahead : "On pace"; cls = "ok"; }
@@ -193,7 +198,7 @@ function todayPlan(t) {
 function renderNowNext(today, t) {
   const el = $("nowNext");
   if (!inPlan(t)) { el.hidden = true; setSummary("today", t < PLAN_START ? "Starts Thursday 1 October." : "Session 1 is here."); return; }
-  const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  const at = now(), nm = at.getHours() * 60 + at.getMinutes();
   const i = today.rows.findIndex(r => rowHolds(r, nm));
   const cur = today.rows[i < 0 ? 0 : i], next = today.rows[((i < 0 ? 0 : i) + 1) % today.rows.length];
   const text = "Now: " + cur[2] + " until " + cur[1] + ". Next: " + next[2] + ".";
@@ -206,7 +211,7 @@ function renderTT() {
   if (effective !== ttAuto) { ttAuto = effective; ttSel = effective; } // today's kind changed (day off toggled, or a new day)
   renderNowNext(today, t);
   $("ttTabs").innerHTML = TT_ORDER.map(k => '<button type="button" class="tab" role="tab" id="tab-' + k + '" data-k="' + k + '" aria-selected="' + (k === ttSel) + '" aria-controls="tt">' + TT[k].label + (k === effective ? " · today" : "") + "</button>").join("");
-  const tt = TT[ttSel], now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+  const tt = TT[ttSel], at = now(), nm = at.getHours() * 60 + at.getMinutes();
   const live = ttSel === effective && t >= PLAN_START;
   // On a college day whose classes we know, the rows are built around the real hours.
   const plan = live ? today.plan : null;
@@ -247,7 +252,7 @@ function renderWeeks() {
     const cls = (cur && cur.n === w.n ? " cur" : "") + (past ? " past" : "") + (isOpen ? " open" : "");
     h += '<article class="card wk' + cls + '" data-n="' + w.n + '"><h4 class="wk-h"><button type="button" class="wk-head" aria-expanded="' + isOpen + '" aria-controls="wk-body-' + w.n + '">' +
       '<span class="wn">Week ' + w.n + '</span><span class="wd">' + WD[w.a.getDay()] + " " + short(w.a) + " – " + WD[w.b.getDay()] + " " + short(w.b) + '</span>' +
-      '<span class="wp' + (prog.late ? " late" : "") + '">' + prog.text + '</span><span class="chev" aria-hidden="true"></span></button></h4>' +
+      '<span class="wp' + (prog.late && !isFreshState(state) ? " late" : "") + '">' + prog.text + '</span><span class="chev" aria-hidden="true"></span></button></h4>' +
       '<div class="wk-body" id="wk-body-' + w.n + '"' + (isOpen ? "" : " hidden") + ">" +
       ["P", "C", "M"].map(k => '<div class="wcol"><span class="eyebrow">' + SUBJ[k] + "</span>" + subjBlock(w, k) + "</div>").join("") +
       '<p class="wnote">' + esc(weekNote(w)) + "</p></div></article>";
@@ -260,10 +265,10 @@ function updateWeekHeads() {
   document.querySelectorAll(".wk[data-n]").forEach(el => {
     const w = WEEKS[Number(el.dataset.n)], prog = weekProgress(w, t > w.b), wp = el.querySelector(".wp");
     wp.textContent = prog.text;
-    wp.classList.toggle("late", prog.late);
+    wp.classList.toggle("late", prog.late && !isFreshState(state));
   });
   const r = catchUp(st, t), w = cur || (t < PLAN_START ? WEEKS[0] : null);
-  setSummary("weeks", (w ? "Week " + w.n + ": " + weekProgress(w, false).text.toLowerCase() + "." : "All 17 weeks.") + (r.behind ? " " + r.behind + " carried over." : ""));
+  setSummary("weeks", (w ? "Week " + w.n + ": " + weekProgress(w, false).text.toLowerCase() + "." : "All 17 weeks.") + (r.behind && !isFreshState(state) ? " " + r.behind + " carried over." : ""));
 }
 
 /* tests (rendering and the form live in tests-ui.js) */
@@ -315,6 +320,7 @@ async function macPost(path, payload) {
 }
 
 function syncSummary() {
+  if (IS_DEMO) return "Sample data. Changes are gone when you reload.";
   const last = lsGet(LS.lastSync);
   if (PLATFORM === "mac") {
     const others = devices.filter(x => x.id !== deviceId()).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
@@ -334,8 +340,8 @@ function explainSyncError(e) {
 }
 
 async function runSync() {
-  if (!CAN_EDIT) return;
-  if (!isPaired()) { setSyncText(syncSummary(), "warn"); renderDevice(); return; }
+  if (!CAN_EDIT || IS_DEMO) return;
+  if (!isPaired()) { setSyncText(syncSummary(), isFreshState(state) ? "" : "warn"); renderDevice(); return; }
   if (syncing) { syncAgain = true; return; }
   syncing = true;
   const sent = JSON.stringify(state);
@@ -360,7 +366,7 @@ async function runSync() {
   }
 }
 function queueSync() {
-  if (!CAN_EDIT) return;
+  if (!CAN_EDIT || IS_DEMO) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(runSync, SYNC_DEBOUNCE_MS);
 }
@@ -374,7 +380,7 @@ async function cancelReminders() {
 }
 async function scheduleReminders() {
   await cancelReminders();
-  const list = buildReminders(today0(), REMINDER_DAYS, new Date(), date => isDayOff(state, date), classesOn);
+  const list = buildReminders(today0(), REMINDER_DAYS, now(), date => isDayOff(state, date), classesOn);
   if (!list.length) return null;
   await ln("schedule", { notifications: list.map(r => ({
     id: r.id, title: r.title, body: r.body, channelId: "blocks", smallIcon: "ic_stat_jee", iconColor: "#2545c4",
@@ -418,6 +424,10 @@ function renderDevice() {
     box.innerHTML = '<p>This claude.ai copy is read-only. Tick chapters and log mocks in the <strong>JEE Sprint</strong> app on your Mac or phone. Those two sync with each other.</p>';
     return;
   }
+  if (IS_DEMO) {
+    box.innerHTML = "<p>The demo doesn't sync or send reminders. In the Mac and Android apps, this is where you pair the phone over home Wi-Fi.</p>";
+    return;
+  }
   if (PLATFORM === "mac") {
     const phone = devices.filter(x => x.id !== deviceId());
     box.innerHTML =
@@ -456,6 +466,26 @@ async function loadMacInfo() {
   finally { renderDevice(); }
 }
 
+/* section bar: fade the edge that has more links beyond it */
+function initBarFade() {
+  const bar = document.querySelector(".bar-in");
+  if (!bar) return;
+  const fade = () => {
+    bar.classList.toggle("fade-l", bar.scrollLeft > 2);
+    bar.classList.toggle("fade-r", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2);
+  };
+  bar.addEventListener("scroll", fade, { passive: true });
+  window.addEventListener("resize", fade);
+  fade();
+}
+
+function startDemo() {
+  freezeNow(DEMO_NOW);
+  state = demoState();
+  $("banner").textContent = "Demo with made-up sample data, set on 18 November 2026. Try tapping chapters; nothing is saved.";
+  $("banner").hidden = false;
+}
+
 /* events & boot */
 document.addEventListener("click", ev => {
   const b = ev.target.closest(".ch");
@@ -486,13 +516,16 @@ document.addEventListener("click", ev => {
 function boot() {
   if (PLATFORM === "artifact") { $("banner").hidden = false; $("mockForm").hidden = true; }
   $("mockForm").addEventListener("submit", onMockSubmit);
+  if (IS_DEMO) startDemo();
+  initBarFade();
   $("mDate").value = iso(today0());
   initSections();
-  loadState(); loadCalendarDays();
+  if (!IS_DEMO) loadState();
+  loadCalendarDays();
   renderHero(); renderTimeline(); renderTT(); renderWeeks(); renderProgress(); renderPace(); renderMocks(); renderDevice(); renderDaysOffShell(); renderCatchUp();
   setSyncText(CAN_EDIT ? syncSummary() : "Read-only copy. Your live tracker is in the JEE Sprint app.", "");
   setInterval(() => { if (!document.activeElement || !document.activeElement.classList.contains("tab")) renderTT(); }, 60000);
-  if (!CAN_EDIT) return;
+  if (!CAN_EDIT || IS_DEMO) return;
   if (PLATFORM === "mac") { loadMacInfo(); loadCalendarStatus(); }
   runSync();
   setInterval(() => { if (document.visibilityState === "visible") runSync(); }, SYNC_EVERY_MS);

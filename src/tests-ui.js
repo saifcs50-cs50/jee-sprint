@@ -26,7 +26,7 @@ function renderMocks() {
         .map(([k, label]) => '<button type="button" class="tab" data-tf="' + k + '" aria-pressed="' + (k === testFilter) + '">' + label + "</button>").join("")
     : "";
   if (!list.length) {
-    chart.innerHTML = '<p class="empty">' + (all.length ? "No tests of this kind yet." : "No tests logged yet. Log this Sunday's part test and the trend line starts. Your first full mock is Sunday 15 November.") + "</p>";
+    chart.innerHTML = '<p class="empty">' + (all.length ? "No tests of this kind yet." : "No tests logged yet. Log any test, from a chapter test to a full mock, and the trend line starts.") + "</p>";
     leaks.innerHTML = ""; tbl.innerHTML = ""; return;
   }
   chart.innerHTML = chartSVG(list);

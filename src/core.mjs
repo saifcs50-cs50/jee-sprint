@@ -200,6 +200,12 @@ export function deleteMock(state, id, now) {
   return Object.assign({}, state, { mocks: Object.assign({}, state.mocks, { [id]: { deleted: true, t: now } }) });
 }
 
+// True until a chapter, mock or day off has been recorded. A fresh state has nothing to be
+// "behind" on yet, so the page stays calm on first run.
+export function isFreshState(state) {
+  return !Object.keys(state.chapters || {}).length && !Object.keys(state.mocks || {}).length && !Object.keys(state.daysOff || {}).length;
+}
+
 export function chapterState(state, id) {
   const e = state.chapters[id];
   return e ? e.s : 0;

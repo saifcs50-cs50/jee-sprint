@@ -3,7 +3,11 @@
 
 export const DAY_MS = 86400000;
 export function d(s) { const p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); }
-export function today0(now = new Date()) { return new Date(now.getFullYear(), now.getMonth(), now.getDate()); }
+// The demo build freezes the clock on its sample date; everything else runs on real time.
+let frozenAt = null;
+export function freezeNow(isoTime) { frozenAt = isoTime; }
+export function now() { return frozenAt ? new Date(frozenAt) : new Date(); }
+export function today0(at = now()) { return new Date(at.getFullYear(), at.getMonth(), at.getDate()); }
 export function iso(x) { return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
 export function days(a, b) { return Math.round((b - a) / DAY_MS); }
 export const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

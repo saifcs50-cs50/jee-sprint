@@ -4,7 +4,23 @@
 
 JEE Sprint is the 12-week planner and tracker I built for my own JEE Main 2027 preparation. It is one web page
 with a Mac wrapper and an Android (Capacitor) wrapper, and the laptop and phone sync over your home Wi-Fi with no
-account and no cloud service.
+account and no cloud service. I wanted the plan to keep working through a long college day with no signal and
+nothing to sign up for.
+
+Status: built for the 2027 attempt. The plan dates are constants in `src/plan-data.mjs`.
+
+![The demo on a phone, dark theme](docs/demo-phone.png)
+
+![The demo on a laptop, light theme](docs/demo-desktop.png)
+
+## Try the demo
+
+```bash
+node build.mjs --demo
+```
+
+Then open `dist/demo/index.html` in a browser. It is one page with made-up sample progress, set on 18 November 2026.
+It saves nothing, never syncs, and needs no server or `npm install`.
 
 The plan covers October 2026 to January 2027: syllabus done by 20 December 2026, Session 1 from 22 January 2027.
 These dates are tentative constants in `src/plan-data.mjs`, so check them against NTA's official calendar, or edit
@@ -36,15 +52,30 @@ empty date later in the week usually means it isn't out yet.
 
 ## Sync
 
-Progress merges per chapter, test and day by last-changed time, and deletes win over older copies. The Mac keeps
-`state.json` plus a daily backup for 21 days.
+The phone sends its whole state to the Mac, the Mac merges it with its own and sends the result back. The merge
+(`src/core.mjs`) works one entry at a time:
+
+- Every chapter, test and day off carries the time it was last changed, and the newer copy wins. Two devices can
+  edit different chapters while apart and keep both.
+- A deleted test leaves a marker with its own time, so an older copy on the other device can't bring it back.
+- On an exact tie the delete wins, then the higher chapter status, so both sides reach the same answer.
+- A day off you set by hand beats one read from the calendar.
+
+This trusts each device's clock, which is fine for one person's phone and laptop. The Mac keeps `state.json` plus a
+daily backup for 21 days.
+
+## Why it is built this way
+
+One HTML page with thin Mac and Android wrappers means each screen is written once. The server has no npm
+dependencies. The Swift app carries a second copy of the server so a friend can run it without installing Node,
+and one API contract test (`tests/api-contract.mjs`) holds the two servers to the same behaviour.
 
 ## How the parts fit
 
 | Path | What it is |
 |---|---|
 | `src/` | The page: `page.html`, `styles.css`, scripts, and pure modules (`core.mjs` state and merge, `plan-data.mjs` plan, `calendar.mjs` iCal parser, `day-plan.mjs`, `reminders.mjs`, `catch-up.mjs`). |
-| `build.mjs` | Bundles `src/` into single-file pages in `dist/` (`mac`, `android`, `artifact`, or `friend/*` with `--friend`). |
+| `build.mjs` | Bundles `src/` into single-file pages in `dist/` (`mac`, `android`, `artifact`; `friend/*` with `--friend`; `demo` with `--demo`). |
 | `server.mjs`, `calendar-sync.mjs` | The Node sync server (no npm dependencies). Serves the page and a small JSON API on port 5199. |
 | `mac/JEESprint.swift` | A window around the local server's page. |
 | `mac/JEESprintPortable.swift` | A self-contained Mac app that runs its own server (same API) and merges with `core.mjs` through JavaScriptCore, so nothing else has to be installed. |
@@ -117,11 +148,11 @@ This builds a universal Mac app (Intel and Apple Silicon) and an APK with no bak
 
 ## What was and wasn't tested
 
-`npm test` runs 102 tests: the state merge, iCal parsing (repeats, exceptions, time zones), day-plan building,
-reminders, catch-up and both servers' API. 101 pass. The Swift server contract test is skipped until
-`scripts/build-friend.sh` has produced the Mac app. For this release the page bundle was built and syntax-checked,
-and the Node server's page opened in a browser with no console errors. The Android app, the Mac apps, the
-LaunchAgent install and phone-to-Mac sync were not built or run.
+`npm test` runs 109 tests: the state merge, iCal parsing (repeats, exceptions, time zones), day-plan building,
+reminders, catch-up, the demo build and both servers' API. 108 pass. The Swift server contract test is skipped until
+`scripts/build-friend.sh` has produced the Mac app. The demo and
+the empty first run were checked in a browser at 390 and 1440 px wide. The Android app, the Mac apps, the
+LaunchAgent install and phone-to-Mac sync were not built or run for this version.
 
 ## Credits and licence
 

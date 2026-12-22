@@ -12,7 +12,7 @@ function renderCatchUp() {
   const box = $("catchUp");
   if (!box) return;
   const r = catchUp(st, today0());
-  if (!r.carried.length && !r.skipped.length) { box.hidden = true; box.innerHTML = ""; return; }
+  if (isFreshState(state) || (!r.carried.length && !r.skipped.length)) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
   const carried = r.carried.length
     ? '<div class="tw-head"><h3>Carried over · ' + r.carried.length + '</h3><span class="eyebrow">from earlier weeks</span></div>' +
